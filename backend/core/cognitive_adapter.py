@@ -110,17 +110,18 @@ def cognitive_process(
                 template=academic_template,
                 instructions=academic_instructions,
             )
-        return response, {
-            "emotion": emotion,
-            "used_sources": used_sources,
-            "citations": citations,
-            "bibtex": bibtex,
-            "endnote": endnote,
-            "web_results": web_results,
-            "local_results": local_results,
-            "forced_academic": forced_academic,
-            "relevance": relevance,
-        }
+            meta = {
+                "emotion": emotion,
+                "used_sources": used_sources,
+                "citations": citations,
+                "bibtex": bibtex,
+                "endnote": endnote,
+                "web_results": web_results,
+                "local_results": local_results,
+                "forced_academic": forced_academic,
+                "relevance": relevance,
+            }
+            return response, meta
 
         response = generate_search_answer(user_input, combined, fallback_fn=fallback_fn, tone=tone)
         if _needs_fact_check(user_input):
