@@ -587,7 +587,6 @@ async function runSearch(query) {
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
             query,
-            user_id: getUserId(),
             tone: academicToggle && academicToggle.checked ? "academic" : "default",
             citation_style: citationStyle ? citationStyle.value : "APA",
             strict_sources: strictSources ? strictSources.checked : false,
@@ -935,7 +934,6 @@ async function sendChat(msgInput) {
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
             message: msg,
-            user_id: getUserId(),
             tone: academicToggle && academicToggle.checked ? "academic" : "default",
             academic_instructions: academicInstructionsChat ? academicInstructionsChat.value.trim() : "",
             execute
@@ -957,7 +955,7 @@ function initProfilePage() {
     const saveBtn = document.getElementById("saveProfile");
     if (!nameEl || !personalityEl || !saveBtn) return;
 
-    fetch(`/profile?user_id=${encodeURIComponent(getUserId())}`)
+    fetch("/profile")
         .then(res => res.json())
         .then(data => {
             nameEl.value = data.name || "";
