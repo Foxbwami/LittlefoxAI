@@ -493,7 +493,7 @@ def chat():
 
 @app.route("/profile", methods=["POST"])
 def profile():
-    user_id = request.json.get("user_id", "default")
+    user_id = current_user_id()
     name = request.json.get("name", "")
     personality = request.json.get("personality", "")
     save_user(user_id, name, personality)
@@ -513,7 +513,7 @@ def get_profile():
 @app.route("/search", methods=["POST"])
 def search():
     query = request.json.get("query", "").strip()
-    user_id = request.json.get("user_id", "default")
+    user_id = current_user_id()
     tone = request.json.get("tone") or request.json.get("mode") or "default"
     citation_style = request.json.get("citation_style") or config.ACADEMIC_CITATION_STYLE
     strict_sources = request.json.get("strict_sources")
@@ -619,8 +619,10 @@ def search():
 def tools():
     payload = request.json or {}
     tool = payload.get("tool")
-    allow_execute = bool(payload.get("execute", False))
-    result = handle_tool_request_structured(tool, payload, allow_execute=allow_execute)
+    allow_execute = False
+    if (tool or "").lower() == "execute":
+        return jsonify({"error": "Code execution is disabled until an isolated sandbox is implemented."}), 403
+    result = handle_tool_request_structured(tool, payload, allow_execute=False)
     return jsonify(result)
 
 if __name__ == "__main__":
