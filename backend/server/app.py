@@ -1,4 +1,5 @@
 import os
+import atexit
 import re
 import sys
 import time
@@ -149,6 +150,7 @@ vector_store = VectorStore(
     meta_path=config.VECTOR_META_PATH,
 )
 vector_store.load()
+atexit.register(vector_store.save)
 _startup_mark("vector_store_loaded")
 search_index = SearchIndex(config.SEARCH_INDEX_DIR)
 _startup_mark("search_index_loaded")
