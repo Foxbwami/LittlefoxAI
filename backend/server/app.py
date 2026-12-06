@@ -114,8 +114,12 @@ app = Flask(
     static_folder=os.path.join(FRONTEND_DIR, "static"),
 )
 # Signed, server-issued anonymous identity. Never trust a user_id supplied by a client.
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true")
+secret_key = os.environ.get("SECRET_KEY")
+if os.environ.get("RENDER") and not secret_key:
+    raise RuntimeError("SECRET_KEY must be configured in the production environment.")
+app.secret_key = secret_key or secrets.token_hex(32)
+_secure_cookie_default = "true" if os.environ.get("RENDER") else "false"
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", _secure_cookie_default).lower() == "true")
 
 
 def current_user_id():
@@ -567,7 +571,11 @@ def search():
     question = query
 
     def _fallback(prompt):
+        if not MODEL_AVAILABLE:
+            return "The local language checkpoint is not installed yet. Search and retrieval features can still work; install a tokenizer-matched trained checkpoint to enable local generation."
         tokens = encode(prompt)
+        if not tokens:
+            return "The local tokenizer has no usable vocabulary yet. Train or install the tokenizer before local generation."
         x = torch.tensor(tokens, dtype=torch.long).unsqueeze(0)
         with torch.no_grad():
             output = model.generate(
