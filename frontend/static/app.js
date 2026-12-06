@@ -156,7 +156,6 @@ function initUnifiedSearchChatPage() {
         const endpoint = '/chat';
         const payload = {
             message: query,
-            user_id: getUserId(),
             tone: activeMode === 'research' ? 'academic' : 'default',
             use_web: wantsWeb,
             conversation_id: conversationId,
@@ -458,11 +457,11 @@ function initAIInterface() {
         try {
             // Determine endpoint based on mode
             let endpoint = '/chat';
-            let payload = { message, user_id: getUserId() };
+            let payload = { message };
 
             if (['research', 'code'].includes(mode)) {
                 endpoint = '/search';
-                payload = { query: message, user_id: getUserId(), tone: mode === 'research' ? 'academic' : 'default' };
+                payload = { query: message, tone: mode === 'research' ? 'academic' : 'default' };
             } else if (mode === 'analyze') {
                 // Handle file analysis
                 addAIMessage('ai', 'File analysis mode activated. Please attach a file to analyze.');
@@ -588,7 +587,6 @@ async function runSearch(query) {
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
             query,
-            user_id: getUserId(),
             tone: academicToggle && academicToggle.checked ? "academic" : "default",
             citation_style: citationStyle ? citationStyle.value : "APA",
             strict_sources: strictSources ? strictSources.checked : false,
@@ -707,7 +705,6 @@ async function askAIOnResult(action, title, snippet, url) {
             query: `${action.toUpperCase()}: ${title || url}\n\n${snippet || ''}`,
             action,
             url,
-            user_id: getUserId()
         };
         const res = await fetch('/search', {
             method: 'POST',
@@ -937,7 +934,6 @@ async function sendChat(msgInput) {
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({
             message: msg,
-            user_id: getUserId(),
             tone: academicToggle && academicToggle.checked ? "academic" : "default",
             academic_instructions: academicInstructionsChat ? academicInstructionsChat.value.trim() : "",
             execute
@@ -959,7 +955,7 @@ function initProfilePage() {
     const saveBtn = document.getElementById("saveProfile");
     if (!nameEl || !personalityEl || !saveBtn) return;
 
-    fetch(`/profile?user_id=${encodeURIComponent(getUserId())}`)
+    fetch("/profile")
         .then(res => res.json())
         .then(data => {
             nameEl.value = data.name || "";
@@ -971,7 +967,6 @@ function initProfilePage() {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
-                user_id: getUserId(),
                 name: nameEl.value.trim(),
                 personality: personalityEl.value.trim()
             })

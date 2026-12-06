@@ -15,7 +15,7 @@ def handle_tool_request(user_input, allow_execute=False):
 
     if code and any(k in lower for k in ["run", "execute", "run this code", "execute this code"]):
         if not (allow_execute and config.ALLOW_CODE_EXECUTION):
-            return "Execution is disabled. Send `execute: true` and enable `ALLOW_CODE_EXECUTION` in config."
+            return "Code execution is disabled until an isolated sandbox is implemented."
         result = execute_python(code, timeout=config.CODE_EXEC_TIMEOUT)
         output = result.get("stdout") or ""
         err = result.get("stderr") or ""
@@ -73,7 +73,7 @@ def handle_tool_request_structured(tool, payload, allow_execute=False):
     if tool == "execute":
         code = payload.get("code", "")
         if not (allow_execute and config.ALLOW_CODE_EXECUTION):
-            return {"stdout": "", "stderr": "Execution disabled.", "returncode": 1}
+            return {"stdout": "", "stderr": "Execution disabled until an isolated sandbox is implemented.", "returncode": 1}
         return execute_python(code, timeout=config.CODE_EXEC_TIMEOUT)
     if tool == "render_math":
         expr = payload.get("expression", "")

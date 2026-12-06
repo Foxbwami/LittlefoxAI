@@ -202,14 +202,27 @@ def _load_text(max_chars=None):
 tokenizer = BPETokenizer(vocab_size=config.BPE_VOCAB_SIZE)
 
 if os.path.exists(config.TOKENIZER_PATH):
-    tokenizer.load(config.TOKENIZER_PATH)
+    try:
+        tokenizer.load(config.TOKENIZER_PATH)
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        print(f"[startup] tokenizer cache invalid; rebuilding: {type(exc).__name__}: {exc}")
+        tokenizer.train(_load_text(config.TOKENIZER_TRAIN_CHARS))
 else:
-    text = _load_text(config.TOKENIZER_TRAIN_CHARS)
-    tokenizer.train(text)
+    tokenizer.train(_load_text(config.TOKENIZER_TRAIN_CHARS))
 
-    os.makedirs(os.path.dirname(config.TOKENIZER_PATH), exist_ok=True)
-    tokenizer.save(config.TOKENIZER_PATH)
+# A clean install may have no corpus yet. Keep a deterministic character-level
+# vocabulary so the application can start; a trained checkpoint must still match it.
+if len(tokenizer.vocab) <= len(SPECIAL_TOKENS):
+    fallback_tokens = set(SPECIAL_TOKENS + list("abcdefghijklmnopqrstuvwxyz0123456789.,!?;:'-()[]{}") + ["</w>"])
+    tokenizer.vocab = sorted(fallback_tokens)
+    tokenizer.stoi = {token: index for index, token in enumerate(tokenizer.vocab)}
+    tokenizer.itos = {index: token for token, index in tokenizer.stoi.items()}
+    tokenizer.merges = []
+    tokenizer.bpe_ranks = {}
+    tokenizer.cache = {}
 
+os.makedirs(os.path.dirname(config.TOKENIZER_PATH), exist_ok=True)
+tokenizer.save(config.TOKENIZER_PATH)
 
 vocab_size = len(tokenizer.vocab)
 
