@@ -213,7 +213,7 @@ else:
 # A clean install may have no corpus yet. Keep a deterministic character-level
 # vocabulary so the application can start; a trained checkpoint must still match it.
 if len(tokenizer.vocab) <= len(SPECIAL_TOKENS):
-    fallback_tokens = set(SPECIAL_TOKENS + list("abcdefghijklmnopqrstuvwxyz0123456789.,!?;:'\\"-()[]{}") + ["</w>"])
+    fallback_tokens = set(SPECIAL_TOKENS + list("abcdefghijklmnopqrstuvwxyz0123456789.,!?;:'-()[]{}") + ["</w>"])
     tokenizer.vocab = sorted(fallback_tokens)
     tokenizer.stoi = {token: index for index, token in enumerate(tokenizer.vocab)}
     tokenizer.itos = {index: token for token, index in tokenizer.stoi.items()}
