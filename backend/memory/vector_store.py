@@ -17,16 +17,33 @@ class VectorStore:
         self._add_count = 0
 
     def load(self):
-        if os.path.exists(self.index_path) and os.path.exists(self.meta_path):
-            self.index = faiss.read_index(self.index_path)
+        if not (os.path.exists(self.index_path) and os.path.exists(self.meta_path)):
+            return False
+        try:
+            loaded_index = faiss.read_index(self.index_path)
             with open(self.meta_path, "rb") as f:
-                self.entries = pickle.load(f)
+                loaded_entries = pickle.load(f)
+            if loaded_index.d != self.dim or loaded_index.ntotal != len(loaded_entries):
+                raise ValueError("Vector index and metadata are inconsistent.")
+            self.index = loaded_index
+            self.entries = loaded_entries
+            return True
+        except Exception as exc:
+            # A damaged or incompatible cache must not prevent the application booting.
+            print(f"[startup] vector memory cache ignored: {type(exc).__name__}: {exc}")
+            self.index = faiss.IndexFlatL2(self.dim)
+            self.entries = []
+            return False
 
     def save(self):
         os.makedirs(os.path.dirname(self.index_path), exist_ok=True)
-        faiss.write_index(self.index, self.index_path)
-        with open(self.meta_path, "wb") as f:
+        index_tmp = self.index_path + ".tmp"
+        meta_tmp = self.meta_path + ".tmp"
+        faiss.write_index(self.index, index_tmp)
+        with open(meta_tmp, "wb") as f:
             pickle.dump(self.entries, f)
+        os.replace(index_tmp, self.index_path)
+        os.replace(meta_tmp, self.meta_path)
 
     def add(self, user_id, role, message):
         emb = get_embedding(message)
