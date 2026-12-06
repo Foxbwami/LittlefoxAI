@@ -3,12 +3,13 @@ import re
 import sys
 import time
 import uuid
+import secrets
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from flask import Flask, request, jsonify, render_template, redirect
+from flask import Flask, request, jsonify, render_template, redirect, session
 import torch
 from backend.core.model import GPTMini
 from backend.core.tokenizer_bpe import encode, decode, vocab_size
@@ -112,10 +113,24 @@ app = Flask(
     template_folder=FRONTEND_DIR,
     static_folder=os.path.join(FRONTEND_DIR, "static"),
 )
+# Signed, server-issued anonymous identity. Never trust a user_id supplied by a client.
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true")
+
+
+def current_user_id():
+    user_id = session.get("user_id")
+    if not user_id:
+        user_id = secrets.token_urlsafe(24)
+        session["user_id"] = user_id
+    return user_id
+
 
 
 @app.before_request
 def _redirect_bad_chat_ui():
+    # Establish a server-controlled identity for browser sessions.
+    current_user_id()
     # Handle malformed URLs like /chat-ui-q=... by redirecting to /chat-ui?q=...
     path = request.path or ""
     if path.startswith("/chat-ui-q="):
@@ -141,9 +156,24 @@ model = GPTMini(
     layers=config.LAYERS,
     block_size=config.BLOCK_SIZE,
 )
-model.load_state_dict(torch.load(config.MODEL_PATH, map_location="cpu"))
-model.eval()
-_startup_mark("model_loaded")
+MODEL_AVAILABLE = False
+if os.path.isfile(config.MODEL_PATH):
+    try:
+        try:
+            checkpoint = torch.load(config.MODEL_PATH, map_location="cpu", weights_only=True)
+        except TypeError:  # Older supported PyTorch versions
+            checkpoint = torch.load(config.MODEL_PATH, map_location="cpu")
+        if isinstance(checkpoint, dict) and "state_dict" in checkpoint:
+            checkpoint = checkpoint["state_dict"]
+        model.load_state_dict(checkpoint, strict=True)
+        MODEL_AVAILABLE = True
+        model.eval()
+        _startup_mark("model_loaded")
+    except Exception as exc:
+        print(f"[startup] checkpoint unavailable; neural fallback disabled: {type(exc).__name__}: {exc}")
+else:
+    print("[startup] model checkpoint missing; neural fallback disabled until a matching trained checkpoint is installed")
+_startup_mark("model_initialised")
 
 
 def get_memory(user_id):
@@ -229,14 +259,14 @@ def chat():
     try:
         user_input = request.json["message"]
         user_input = sanitize_user_input(user_input)
-        user_id = request.json.get("user_id", "default")
+        user_id = current_user_id()
         tone = request.json.get("tone") or request.json.get("mode") or "default"
         citation_style = request.json.get("citation_style") or config.ACADEMIC_CITATION_STYLE
         strict_sources = request.json.get("strict_sources")
         academic_template = request.json.get("academic_template") or config.ACADEMIC_TEMPLATE_DEFAULT
         academic_instructions = request.json.get("academic_instructions") or ""
         agent_mode = bool(request.json.get("agent", False))
-        allow_execute = bool(request.json.get("execute", False))
+        allow_execute = False
 
         injected, reason = detect_prompt_injection(user_input)
         if injected:
@@ -305,7 +335,11 @@ def chat():
                 return "That's a good question. Let me provide some insight on that topic."
 
             # Fall back to model generation for other inputs
+            if not MODEL_AVAILABLE:
+                return "The local language checkpoint is not installed yet. Search and retrieval features can still work; install a tokenizer-matched trained checkpoint to enable local generation."
             tokens = encode(prompt)
+            if not tokens:
+                return "I do not have a usable local tokenizer vocabulary yet. Train or install the tokenizer before local generation."
             x = torch.tensor(tokens, dtype=torch.long).unsqueeze(0)
             temperature = float(request.json.get("temperature", config.TEMPERATURE))
             top_k = request.json.get("top_k", config.TOP_K)
@@ -468,7 +502,7 @@ def profile():
 
 @app.route("/profile", methods=["GET"])
 def get_profile():
-    user_id = request.args.get("user_id", "default")
+    user_id = current_user_id()
     profile = get_user(user_id)
     if not profile:
         return jsonify({"user_id": user_id, "name": "", "personality": ""})
@@ -590,4 +624,4 @@ def tools():
     return jsonify(result)
 
 if __name__ == "__main__":
-    app.run(debug=True, threaded=True, use_reloader=False)
+    app.run(debug=False, threaded=True, use_reloader=False)
